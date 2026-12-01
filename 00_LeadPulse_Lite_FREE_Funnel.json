@@ -1,0 +1,182 @@
+{
+  "name": "LeadPulse AI Lite (FREE) — Basic Lead Scorer to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## LeadPulse AI Lite (FREE Edition)\nBasic 5-node inbound lead scorer.\n\n### Want the Full Production System?\nUpgrade to **LeadPulse AI Pro** for:\n- Zero-proxy live website scraping & context extraction\n- Automatic spam & disposable email filtering\n- Personalized Gmail auto-drafts for Hot Leads\n- Instant Slack/Discord Hot Lead alerts\n- Dedicated Dead-Letter Error Handler workflow\n- 5-Tab Executive Google Sheets CRM Dashboard\n\nUpgrade link: https://shipflow.gumroad.com/l/leadpulse-pro",
+        "height": 260,
+        "width": 520,
+        "color": 4
+      },
+      "id": "lp-lite-note-001",
+      "name": "Sticky Note - Pro Upgrade",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [220, 40]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "leadpulse-lite",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "lp-lite-webhook-001",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 360],
+      "webhookId": "leadpulse-lite-webhook-001"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst body = raw.body && typeof raw.body === 'object' ? raw.body : raw;\n\nreturn [{\n  json: {\n    timestamp: new Date().toISOString(),\n    name: String(body.name || 'Unknown').trim(),\n    email: String(body.email || '').trim().toLowerCase(),\n    company: String(body.company || 'Unknown').trim(),\n    message: String(body.message || '').trim()\n  }\n}];"
+      },
+      "id": "lp-lite-code-002",
+      "name": "Basic Lead Normalizer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 360]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o-mini\",\n  \"temperature\": 0.2,\n  \"response_format\": { \"type\": \"json_object\" },\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Score this B2B lead 0-100 and classify as HOT, WARM, or COLD. Return JSON: {\\\"icp_score\\\": number, \\\"tier\\\": string, \\\"summary\\\": string}.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Name: {{ $json.name }}\\nEmail: {{ $json.email }}\\nCompany: {{ $json.company }}\\nMessage: {{ $json.message }}\"\n    }\n  ]\n}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "lp-lite-openai-003",
+      "name": "AI Basic Lead Score",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 360],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_OPENAI_HEADER_AUTH_ID",
+          "name": "OpenAI Bearer Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID_HERE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads_CRM",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $('Basic Lead Normalizer').item.json.timestamp }}",
+            "Lead_Name": "={{ $('Basic Lead Normalizer').item.json.name }}",
+            "Email": "={{ $('Basic Lead Normalizer').item.json.email }}",
+            "Company": "={{ $('Basic Lead Normalizer').item.json.company }}",
+            "ICP_Score": "={{ JSON.parse($json.choices[0].message.content).icp_score }}",
+            "Tier": "={{ JSON.parse($json.choices[0].message.content).tier }}",
+            "Company_Summary": "={{ JSON.parse($json.choices[0].message.content).summary }}",
+            "Original_Message": "={{ $('Basic Lead Normalizer').item.json.message }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "Timestamp", "displayName": "Timestamp", "required": false, "defaultMatch": false, "type": "string" },
+            { "id": "Lead_Name", "displayName": "Lead_Name", "required": false, "defaultMatch": false, "type": "string" },
+            { "id": "Email", "displayName": "Email", "required": false, "defaultMatch": false, "type": "string" },
+            { "id": "Company", "displayName": "Company", "required": false, "defaultMatch": false, "type": "string" },
+            { "id": "ICP_Score", "displayName": "ICP_Score", "required": false, "defaultMatch": false, "type": "number" },
+            { "id": "Tier", "displayName": "Tier", "required": false, "defaultMatch": false, "type": "string" },
+            { "id": "Company_Summary", "displayName": "Company_Summary", "required": false, "defaultMatch": false, "type": "string" },
+            { "id": "Original_Message", "displayName": "Original_Message", "required": false, "defaultMatch": false, "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "lp-lite-sheets-004",
+      "name": "Log to Google Sheets CRM",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [960, 360],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"status\": \"received\" }",
+        "options": {}
+      },
+      "id": "lp-lite-respond-005",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1200, 360]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Basic Lead Normalizer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic Lead Normalizer": {
+      "main": [
+        [
+          {
+            "node": "AI Basic Lead Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Basic Lead Score": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Google Sheets CRM": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
